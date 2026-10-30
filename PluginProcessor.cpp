@@ -26,6 +26,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::ParameterID { "mix", 1 }, "Mix",
         juce::NormalisableRange<float> (0.0f, 1.0f), 0.3f));
 
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+    juce::ParameterID { "damping", 1 }, "Damping",
+    juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+
     return layout;
 }
 
@@ -161,7 +165,8 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     const float decay = apvts.getRawParameterValue ("decay")->load();
     const float mix   = apvts.getRawParameterValue ("mix")->load();
-    fdn.setDecay (decay);
+    const float damping = apvts.getRawParameterValue ("damping")->load();
+    fdn.setDecay (decay, damping);
 
     auto* left  = buffer.getWritePointer (0);
     auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : left;
