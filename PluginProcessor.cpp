@@ -18,17 +18,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
+    juce::NormalisableRange<float> decayRange (0.0f, 10.0f);
+    decayRange.setSkewForCentre (2.0f);         // knob midpoint = 2 s
     layout.add (std::make_unique<juce::AudioParameterFloat> (
-     juce::ParameterID { "decay", 1 }, "Decay (s)",
-     juce::NormalisableRange<float> (0.3f, 10.0f, 0.01f, 0.4f), 2.0f));
+        juce::ParameterID { "decay", 1 }, "Decay (s)", decayRange, 2.0f));
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "mix", 1 }, "Mix",
         juce::NormalisableRange<float> (0.0f, 1.0f), 0.3f));
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (
-    juce::ParameterID { "damping", 1 }, "Damping",
-    juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+    juce::ParameterID { "brightness", 1 }, "Brightness",
+    juce::NormalisableRange<float> (0.0f, 100.0f), 50.0f));
+
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+    juce::ParameterID { "diffusion", 1 }, "Diffusion",
+    juce::NormalisableRange<float> (0.0f, 1.0f), 0.7f));
+
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+    juce::ParameterID { "size", 1 }, "Size",
+    juce::NormalisableRange<float> (0.3f, 2.0f), 1.0f));
+
+    juce::NormalisableRange<float> predelayRange (0.0f, 500.0f);
+    predelayRange.setSkewForCentre (50.0f);     // knob midpoint = 50 ms
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "predelay", 1 }, "Predelay (ms)", predelayRange, 20.0f));
 
     return layout;
 }
@@ -106,6 +120,7 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 {
     juce::ignoreUnused (samplesPerBlock);
     fdn.prepare (sampleRate);
+    spectrumFifo.sampleRate.store (sampleRate);
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -163,13 +178,22 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
 
-    const float decay = apvts.getRawParameterValue ("decay")->load();
-    const float mix   = apvts.getRawParameterValue ("mix")->load();
-    const float damping = apvts.getRawParameterValue ("damping")->load();
+    const float decay     = apvts.getRawParameterValue ("decay")->load();
+    const float mix       = apvts.getRawParameterValue ("mix")->load();
+    const float brightness = apvts.getRawParameterValue ("brightness")->load();
+    const float damping    = 1.0f - brightness / 100.0f;
+    const float diffusion = apvts.getRawParameterValue ("diffusion")->load();
+    const float size      = apvts.getRawParameterValue ("size")->load();
+    const float predelay  = apvts.getRawParameterValue ("predelay")->load();
+
+    fdn.setSize (size);
     fdn.setDecay (decay, damping);
+    fdn.setDiffusion (diffusion);
+    fdn.setPredelay (predelay);
 
     auto* left  = buffer.getWritePointer (0);
     auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : left;
+
 
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
@@ -181,6 +205,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
         left[i]  = (1.0f - mix) * dryL + mix * wetL;
         right[i] = (1.0f - mix) * dryR + mix * wetR;
+        spectrumFifo.push (0.5f * (left[i] + right[i]));
     }
 }
 
@@ -192,7 +217,7 @@ bool AudioPluginAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new AudioPluginAudioProcessorEditor (*this);
 }
 
 //==============================================================================

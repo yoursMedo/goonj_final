@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "DelayLine.h"
 #include "FDN.h"
+#include "SpectrumAnalyzer.h"
 
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
@@ -13,6 +14,7 @@ public:
     ~AudioPluginAudioProcessor() override;
 
     juce::AudioProcessorValueTreeState apvts;
+    SpectrumFifo spectrumFifo;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     //==============================================================================

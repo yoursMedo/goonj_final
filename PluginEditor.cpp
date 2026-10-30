@@ -1,33 +1,64 @@
-#include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-//==============================================================================
+namespace
+{
+    struct ParamInfo { const char* id; const char* name; int decimals; };
+
+    constexpr std::array<ParamInfo, 6> params {{
+        { "predelay",   "Predelay (ms)", 0 },
+        { "size",       "Size",          2 },
+        { "decay",      "Decay (s)",     2 },
+        { "brightness", "Brightness",    0 },
+        { "diffusion",  "Diffusion",     2 },
+        { "mix",        "Mix",           2 },
+    }};
+}
+
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (AudioPluginAudioProcessor& p)
-    : AudioProcessorEditor (&p), processorRef (p)
+    : AudioProcessorEditor (&p), processorRef (p), spectrum (p.spectrumFifo)
 {
-    juce::ignoreUnused (processorRef);
-    // Make sure that before the constructor has finished, you've set the
-    // editor's size to whatever you need it to be.
-    setSize (400, 300);
+    addAndMakeVisible (spectrum);
+
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        auto& row = rows[i];
+
+        row.label.setText (params[i].name, juce::dontSendNotification);
+        addAndMakeVisible (row.label);
+
+        row.slider.setSliderStyle (juce::Slider::LinearHorizontal);
+        row.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+        addAndMakeVisible (row.slider);
+
+        // Connects the slider to the parameter, in both directions.
+        row.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+            processorRef.apvts, params[i].id, row.slider);
+
+        // Show 2 decimals instead of the parameter's default 7.
+        const int decimals = params[i].decimals;
+        row.slider.textFromValueFunction = [decimals] (double v) { return juce::String (v, decimals); };
+        row.slider.updateText();
+    }
+
+    setSize (640, 472);
 }
 
-AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
-{
-}
-
-//==============================================================================
 void AudioPluginAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    // (Our component is opaque, so we must completely fill the background with a solid colour)
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
-
-    g.setColour (juce::Colours::white);
-    g.setFont (15.0f);
-    g.drawFittedText ("Hello World!", getLocalBounds(), juce::Justification::centred, 1);
 }
 
 void AudioPluginAudioProcessorEditor::resized()
 {
-    // This is generally where you'll want to lay out the positions of any
-    // subcomponents in your editor..
+    auto area = getLocalBounds().reduced (12);
+
+    spectrum.setBounds (area.removeFromTop (220));
+    area.removeFromTop (12);
+
+    for (auto& row : rows)
+    {
+        auto r = area.removeFromTop (36);
+        row.label.setBounds (r.removeFromLeft (120));
+        row.slider.setBounds (r);
+    }
 }
