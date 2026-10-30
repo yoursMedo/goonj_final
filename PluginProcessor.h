@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "DelayLine.h"
+#include "FDN.h"
 
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
@@ -47,8 +48,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
 private:
-    std::array<DelayLine, 2> combs;
-    std::size_t maxDelaySamples = 0;
+    FDN fdn;
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 };

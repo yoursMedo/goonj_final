@@ -19,12 +19,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "delay", 1 }, "Delay (ms)",
-        juce::NormalisableRange<float> (1.0f, 100.0f), 30.0f));
+     juce::ParameterID { "decay", 1 }, "Decay (s)",
+     juce::NormalisableRange<float> (0.3f, 10.0f, 0.01f, 0.4f), 2.0f));
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "feedback", 1 }, "Feedback",
-        juce::NormalisableRange<float> (0.0f, 0.95f), 0.7f));
+        juce::ParameterID { "mix", 1 }, "Mix",
+        juce::NormalisableRange<float> (0.0f, 1.0f), 0.3f));
 
     return layout;
 }
@@ -67,7 +67,7 @@ bool AudioPluginAudioProcessor::isMidiEffect() const
 
 double AudioPluginAudioProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    return 10.0;
 }
 
 int AudioPluginAudioProcessor::getNumPrograms()
@@ -101,11 +101,7 @@ void AudioPluginAudioProcessor::changeProgramName (int index, const juce::String
 void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     juce::ignoreUnused (samplesPerBlock);
-
-    maxDelaySamples = static_cast<std::size_t> (0.100 * sampleRate);
-
-    for (auto& comb : combs)
-        comb.allocate (maxDelaySamples);
+    fdn.prepare (sampleRate);
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -163,25 +159,23 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
 
-    const float delayMs  = apvts.getRawParameterValue ("delay")->load();
-    const float feedback = apvts.getRawParameterValue ("feedback")->load();
+    const float decay = apvts.getRawParameterValue ("decay")->load();
+    const float mix   = apvts.getRawParameterValue ("mix")->load();
+    fdn.setDecay (decay);
 
-    const auto delaySamples = std::clamp<std::size_t> (
-        static_cast<std::size_t> (delayMs * 0.001 * getSampleRate()),
-        1, maxDelaySamples);
+    auto* left  = buffer.getWritePointer (0);
+    auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : left;
 
-    for (int channel = 0; channel < totalNumInputChannels && channel < 2; ++channel)
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
-        auto* data = buffer.getWritePointer (channel);
-        auto& comb = combs[static_cast<std::size_t> (channel)];
+        const float dryL = left[i];
+        const float dryR = right[i];
 
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-        {
-            const float x = data[i];
-            const float y = comb.read (delaySamples);
-            comb.write (x + feedback * y);
-            data[i] = x + 0.5f * y;
-        }
+        float wetL, wetR;
+        fdn.process (dryL, dryR, wetL, wetR);
+
+        left[i]  = (1.0f - mix) * dryL + mix * wetL;
+        right[i] = (1.0f - mix) * dryR + mix * wetR;
     }
 }
 
@@ -199,17 +193,16 @@ juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 //==============================================================================
 void AudioPluginAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    // You should use this method to store your parameters in the memory block.
-    // You could do that either as raw data, or use the XML or ValueTree classes
-    // as intermediaries to make it easy to save and load complex data.
-    juce::ignoreUnused (destData);
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    copyXmlToBinary (*xml, destData);
 }
 
 void AudioPluginAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    // You should use this method to restore your parameters from this memory block,
-    // whose contents will have been created by the getStateInformation() call.
-    juce::ignoreUnused (data, sizeInBytes);
+    std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
+    if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
+        apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
 //==============================================================================
