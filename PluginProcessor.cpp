@@ -178,13 +178,13 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
 
-    const float decay     = apvts.getRawParameterValue ("decay")->load();
-    const float mix       = apvts.getRawParameterValue ("mix")->load();
+    const float decay      = apvts.getRawParameterValue ("decay")->load();
+    const float mix        = apvts.getRawParameterValue ("mix")->load();
     const float brightness = apvts.getRawParameterValue ("brightness")->load();
     const float damping    = 1.0f - brightness / 100.0f;
-    const float diffusion = apvts.getRawParameterValue ("diffusion")->load();
-    const float size      = apvts.getRawParameterValue ("size")->load();
-    const float predelay  = apvts.getRawParameterValue ("predelay")->load();
+    const float diffusion  = apvts.getRawParameterValue ("diffusion")->load();
+    const float size       = apvts.getRawParameterValue ("size")->load();
+    const float predelay   = apvts.getRawParameterValue ("predelay")->load();
 
     fdn.setSize (size);
     fdn.setDecay (decay, damping);
