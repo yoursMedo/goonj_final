@@ -27,6 +27,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::ParameterID { "mix", 1 }, "Mix",
         juce::NormalisableRange<float> (0.0f, 1.0f), 0.3f));
 
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "diffuser", 1 }, "Diffuser",
+        juce::StringArray { "Allpass", "Velvet" }, 1));
+
     layout.add (std::make_unique<juce::AudioParameterFloat> (
     juce::ParameterID { "brightness", 1 }, "Brightness",
     juce::NormalisableRange<float> (0.0f, 100.0f), 50.0f));
@@ -119,6 +123,7 @@ void AudioPluginAudioProcessor::changeProgramName (int index, const juce::String
 void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     juce::ignoreUnused (samplesPerBlock);
+    fdn.setDiffuserType (juce::roundToInt (apvts.getRawParameterValue ("diffuser")->load()));
     fdn.prepare (sampleRate);
     spectrumFifo.sampleRate.store (sampleRate);
 }
@@ -190,6 +195,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     fdn.setDecay (decay, damping);
     fdn.setDiffusion (diffusion);
     fdn.setPredelay (predelay);
+    fdn.setDiffuserType (juce::roundToInt (apvts.getRawParameterValue ("diffuser")->load()));
 
     auto* left  = buffer.getWritePointer (0);
     auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : left;

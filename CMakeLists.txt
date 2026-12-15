@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_subdirectory(JUCE)
 
 juce_add_plugin(MyReverb
-    COMPANY_NAME "Adit"
+    COMPANY_NAME "tidA"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -16,12 +16,13 @@ juce_add_plugin(MyReverb
     PLUGIN_MANUFACTURER_CODE Adit
     PLUGIN_CODE Mrvb
     FORMATS AU VST3 Standalone
-    PRODUCT_NAME "MyReverb")
+    PRODUCT_NAME "Goonj")
 
 target_sources(MyReverb
     PRIVATE
         PluginEditor.cpp
-        PluginProcessor.cpp)
+        PluginProcessor.cpp
+        VelvetDiffuser.cpp)
 
 target_compile_definitions(MyReverb
     PUBLIC
@@ -37,3 +38,8 @@ target_link_libraries(MyReverb
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Offline test for the velvet diffuser: a plain console program, not part of the plugin.
+add_executable(VelvetTest tests/VelvetTest.cpp VelvetDiffuser.cpp)
+target_include_directories(VelvetTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(VelvetTest PRIVATE juce::juce_recommended_warning_flags)

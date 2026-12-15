@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DelayLine.h"
+#include "VelvetDiffuser.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -114,6 +115,16 @@ public:
             diffusersR[k].prepare(static_cast<std::size_t>(diffuserMsR[k] * 0.001 * fs));
         }
 
+        // Velvet diffusers: regenerated here on every sample-rate change, so their length (ms)
+        // and density (pulses/s) stay the same at 44.1, 48 or 96 kHz.
+        velvetL.prepare(fs, VelvetDiffuser::seedL);
+        velvetR.prepare(fs, VelvetDiffuser::seedR);
+
+        // Allpass/velvet crossfade: 20 ms, and start at the chosen diffuser with no fade.
+        diffuserFadeStep = static_cast<float>(1.0 / (0.020 * fs));
+        diffuserFade = diffuserFadeTarget;
+        updateDiffuserGains();
+
         maxPredelaySamples = static_cast<std::size_t>(maxPredelayMs * 0.001 * fs) + 4;
         predelayL.allocate(maxPredelaySamples);
         predelayR.allocate(maxPredelaySamples);
@@ -177,6 +188,12 @@ public:
         diffusion.target = amount;
     }
 
+    // 0 = allpass chain, 1 = velvet diffuser. A change crossfades over 20 ms.
+    void setDiffuserType(int type)
+    {
+        diffuserFadeTarget = (type == 1) ? 1.0f : 0.0f;
+    }
+
     void process(float inL, float inR, float& outL, float& outR)
     {
         // 0. Every 32 samples, recompute filter and diffuser coefficients.
@@ -214,11 +231,29 @@ public:
         float xR = predelayR.readCubic(pd);
         predelayL.write(inL);
         predelayR.write(inR);
+        // Both diffusers run all the time, so switching never starts one from silence.
+        float apL = xL, apR = xR;
         for (std::size_t k = 0; k < numDiffusers; ++k)
         {
-            xL = diffusersL[k].process(xL);
-            xR = diffusersR[k].process(xR);
+            apL = diffusersL[k].process(apL);
+            apR = diffusersR[k].process(apR);
         }
+        const float vL = velvetL.process(xL);
+        const float vR = velvetR.process(xR);
+
+        // Step the crossfade toward its target. min/max make it land exactly on 0 or 1.
+        if (diffuserFade < diffuserFadeTarget)
+        {
+            diffuserFade = std::min(diffuserFade + diffuserFadeStep, diffuserFadeTarget);
+            updateDiffuserGains();
+        }
+        else if (diffuserFade > diffuserFadeTarget)
+        {
+            diffuserFade = std::max(diffuserFade - diffuserFadeStep, diffuserFadeTarget);
+            updateDiffuserGains();
+        }
+        xL = allpassGain * apL + velvetGain * vL;
+        xR = allpassGain * apR + velvetGain * vR;
 
         // 6. Write back: left input into lines 0-7, right input into lines 8-15.
         for (std::size_t i = 0; i < N / 2; ++i)
@@ -228,6 +263,15 @@ public:
     }
 
 private:
+    // Equal-power crossfade: cos/sin of a quarter turn, so allpassGain^2 + velvetGain^2 = 1.
+    // That keeps the level steady because the two diffusers' outputs are (nearly) uncorrelated.
+    void updateDiffuserGains()
+    {
+        const float angle = diffuserFade * 1.5707963f;   // pi / 2
+        allpassGain = std::cos(angle);
+        velvetGain  = std::sin(angle);
+    }
+
     // Advance the slow smoothers one step and recompute coefficients from them.
     void updateControl()
     {
@@ -292,6 +336,13 @@ private:
     std::array<OnePole, N> filters;
     std::array<Allpass, numDiffusers> diffusersL;
     std::array<Allpass, numDiffusers> diffusersR;
+    VelvetDiffuser velvetL;
+    VelvetDiffuser velvetR;
+    float diffuserFade = 1.0f;          // 0 = allpass, 1 = velvet
+    float diffuserFadeTarget = 1.0f;    // default: velvet
+    float diffuserFadeStep = 0.001f;
+    float allpassGain = 0.0f;
+    float velvetGain = 1.0f;
     DelayLine predelayL;
     DelayLine predelayR;
     Smoother predelayLength;
