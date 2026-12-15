@@ -48,21 +48,32 @@ struct Allpass {
 
 // Glides a value toward a target with a one-pole (exponential) curve.
 // Snaps exactly onto the target once it's within 1e-4, so settled values are exact.
+// The state is kept in double: delay lengths are thousands of samples, where a float can only
+// step by about 0.00024. In float, each glide step would round to zero while still up to
+// ~0.9 samples short of the target, leaving the delay fractional and the snap never reached.
 struct Smoother {
-    float current = 0.0f, target = 0.0f, coeff = 1.0f;
+    float target = 0.0f;
+    float current = 0.0f;   // the value in use, as a float
+    double state = 0.0;     // the glide itself, in double precision
+    double coeff = 1.0;
 
     void setTime(double seconds, double updateRate)
     {
-        coeff = static_cast<float>(1.0 - std::exp(-1.0 / (seconds * updateRate)));
+        coeff = 1.0 - std::exp(-1.0 / (seconds * updateRate));
     }
 
-    void snap() { current = target; }
+    void snap()
+    {
+        state = target;
+        current = target;
+    }
 
     float next()
     {
-        current += coeff * (target - current);
-        if (std::abs(target - current) < 1.0e-4f)
-            current = target;
+        state += coeff * (static_cast<double>(target) - state);
+        if (std::abs(static_cast<double>(target) - state) < 1.0e-4)
+            state = target;
+        current = static_cast<float>(state);
         return current;
     }
 };
